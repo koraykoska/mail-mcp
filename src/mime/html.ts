@@ -105,3 +105,24 @@ export function textToHtml(text: string): string {
 export function htmlToSafeText(html: string): string {
   return htmlToRoughText(sanitizeHtml(html));
 }
+
+/**
+ * Bodies for a reply or forward. The caller's note goes above the quoted
+ * original in both the text and the HTML alternative. Clients that show the
+ * HTML part would otherwise see only the quote, and help desks that strip
+ * quoted history would show an empty message. A note given only as text is
+ * converted for the HTML part, and a note given only as HTML is converted to
+ * plain text for the text part.
+ */
+export function composeQuotedBodies(
+  note: { text?: string | undefined; html?: string | undefined },
+  quotedText: string,
+  quotedHtml: string,
+): { text: string; html: string } {
+  const noteText = note.text ?? (note.html ? htmlToSafeText(note.html).trim() : '');
+  const noteHtml = note.html ?? (note.text ? textToHtml(note.text) : '');
+  return {
+    text: noteText ? `${noteText}\n\n${quotedText}` : quotedText,
+    html: `${noteHtml}${quotedHtml}`,
+  };
+}

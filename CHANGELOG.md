@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A reply or forward with only a `text` note now puts that note in the HTML part as well, above the quoted original. Before, the HTML part held only the quote, so mail clients that show HTML, and help desks that strip quoted history, showed the message without the note or as empty. A note given only as `html` is also added to the plain-text part. This covers `mail_reply_message`, `mail_forward_message`, `mail_create_reply_draft`, and `mail_create_forward_draft`, and drafts sent later with `mail_send_draft`.
+
 ## 0.4.0
 
 - `mail_create_reply_draft` and `mail_create_forward_draft` save a reply or a forward in Drafts with `\Draft` and return the new UID. They use the same composition as `mail_reply_message` and `mail_forward_message` (threading headers, subject, quoting, recipients, identity, and for a forward the original attachments) and do not send. `allowSend` is not required. The original message is not marked answered or forwarded. `mail_update_draft` copies `In-Reply-To` and `References` from the stored draft onto the replacement, and does not append the replacement when that draft cannot be read. `mail_send_draft` sends those headers intact. Custom headers still cannot set `In-Reply-To` or `References`.
