@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 - 2026-11-30
 
 - A reply or forward with only a `text` note now puts that note in the HTML part as well, above the quoted original. Before, the HTML part held only the quote, so mail clients that show HTML, and help desks that strip quoted history, showed the message without the note or as empty. A note given only as `html` is also added to the plain-text part. This covers `mail_reply_message`, `mail_forward_message`, `mail_create_reply_draft`, and `mail_create_forward_draft`, and drafts sent later with `mail_send_draft`.
 
