@@ -98,7 +98,13 @@ import {
   type OutboundMessage,
 } from '../mime/build.js';
 import { capText, parseRawMessage, type ParsedMessage } from '../mime/parse.js';
-import { htmlToSafeText, quoteHtml, sanitizeHtml, textToHtml } from '../mime/html.js';
+import {
+  composeQuotedBodies,
+  htmlToSafeText,
+  quoteHtml,
+  sanitizeHtml,
+  textToHtml,
+} from '../mime/html.js';
 import { hasHighOctets, stripBcc } from '../mime/transfer.js';
 import { headerValue, messageIds } from '../mime/headers.js';
 import {
@@ -3277,11 +3283,10 @@ export class MailService {
     const label = formatAddress(original.from[0] ?? { address: 'unknown' });
     const when = loaded.parsed.date ?? 'an unknown date';
     const quoted = quotePlain(loaded.parsed.text || loaded.parsed.htmlAsText || '', label, when);
-    const text = `${input.text ?? ''}${input.text ? '\n\n' : ''}${quoted}`;
     const originalHtml = loaded.parsed.html
       ? quoteHtml(loaded.parsed.html, label, when)
       : quoteHtml(textToHtml(loaded.parsed.text || ''), label, when);
-    const html = input.html ? `${input.html}${originalHtml}` : originalHtml;
+    const { text, html } = composeQuotedBodies(input, quoted, originalHtml);
     const identity = selectIdentity({
       identities: account.identities,
       accountEmail: account.email,
@@ -3316,11 +3321,14 @@ export class MailService {
     const label = formatAddress(asMail(loaded.parsed.from)[0] ?? { address: 'unknown' });
     const when = loaded.parsed.date ?? 'an unknown date';
     const quoted = quotePlain(loaded.parsed.text || loaded.parsed.htmlAsText || '', label, when);
-    const text = `${input.text ?? ''}${input.text ? '\n\n' : ''}---------- Forwarded message ----------\n${quoted}`;
     const originalHtml = loaded.parsed.html
       ? quoteHtml(loaded.parsed.html, label, when)
       : quoteHtml(textToHtml(loaded.parsed.text || ''), label, when);
-    const html = input.html ? `${input.html}${originalHtml}` : originalHtml;
+    const { text, html } = composeQuotedBodies(
+      input,
+      `---------- Forwarded message ----------\n${quoted}`,
+      originalHtml,
+    );
     const source = await this.withMailbox(account, input.mailbox, 'read', async (box) => {
       const limit = account.limits.maxMessageBytes;
       const raw = await box.fetchSource(input.uid, limit + 1);

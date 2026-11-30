@@ -16,6 +16,7 @@ import { MailService } from '../../src/service/mail-service.js';
 import { TOOLS } from '../../src/tools/catalog.js';
 import { createLogger } from '../../src/log.js';
 import type { SmtpSender } from '../../src/smtp/client.js';
+import { parseRawMessage } from '../../src/mime/parse.js';
 import { appConfig } from '../support/config.js';
 import { FakePool, FakeSession } from '../support/fake-session.js';
 import { multipartMixed, simpleMessage } from '../fixtures/messages.js';
@@ -204,6 +205,85 @@ describe('reply and forward drafts', () => {
     expect(session.boxes.get('INBOX')?.messages[0]?.flags ?? []).not.toContain('$Forwarded');
     const tool = TOOLS.find((item) => item.name === 'mail_create_forward_draft');
     expect(tool?.output.safeParse(saved).success).toBe(true);
+  });
+
+  it('puts a text-only reply note into the HTML part above the quote', async () => {
+    const session = new FakeSession();
+    await seedOriginal(session);
+    const ctx = service(session, appConfig({ allowSend: true }));
+    const saved = await ctx.mail.saveReplyDraft({
+      mailbox: 'INBOX',
+      uid: 1,
+      text: 'Keep the order <please>.\n\nKind regards',
+    });
+    const draft = await parseRawMessage(Buffer.from(rawOf(session, 'Drafts', Number(saved.uid))));
+    expect(draft.text).toMatch(/^Keep the order <please>\.\n\nKind regards\n\nOn /);
+    const html = draft.html ?? '';
+    expect(html).toContain('Keep the order &lt;please&gt;.<br><br>Kind regards');
+    expect(html.indexOf('Keep the order')).toBeLessThan(html.indexOf('<blockquote>'));
+    expect(html).toContain('original body');
+
+    await ctx.mail.sendDraft({ mailbox: 'Drafts', uid: Number(saved.uid) });
+    const wire = await parseRawMessage(ctx.sent.at(-1)?.raw ?? Buffer.alloc(0));
+    expect(wire.html ?? '').toContain('Keep the order &lt;please&gt;.');
+    expect(wire.text ?? '').toContain('Keep the order <please>.');
+
+    await ctx.mail.reply({ mailbox: 'INBOX', uid: 1, text: 'Direct reply' });
+    const direct = await parseRawMessage(ctx.sent.at(-1)?.raw ?? Buffer.alloc(0));
+    expect(direct.html ?? '').toContain('Direct reply');
+    expect(direct.text ?? '').toContain('Direct reply');
+  });
+
+  it('puts an HTML-only reply note into the text part', async () => {
+    const session = new FakeSession();
+    await seedOriginal(session);
+    const ctx = service(session);
+    const saved = await ctx.mail.saveReplyDraft({
+      mailbox: 'INBOX',
+      uid: 1,
+      html: '<p>Rich <b>note</b></p>',
+    });
+    const draft = await parseRawMessage(Buffer.from(rawOf(session, 'Drafts', Number(saved.uid))));
+    expect(draft.html ?? '').toMatch(/^<p>Rich <b>note<\/b><\/p><p>On /);
+    expect(draft.text ?? '').toMatch(/^Rich\s+note\s*\n\nOn /);
+  });
+
+  it('keeps the quote alone when the reply has no note', async () => {
+    const session = new FakeSession();
+    await seedOriginal(session);
+    const ctx = service(session);
+    const saved = await ctx.mail.saveReplyDraft({ mailbox: 'INBOX', uid: 1 });
+    const draft = await parseRawMessage(Buffer.from(rawOf(session, 'Drafts', Number(saved.uid))));
+    expect(draft.text ?? '').toMatch(/^On /);
+    expect(draft.html ?? '').toMatch(/^<p>On /);
+  });
+
+  it('puts a text-only forward note into the HTML part', async () => {
+    const session = new FakeSession();
+    await session.append('INBOX', multipartMixed, []);
+    const ctx = service(session, appConfig({ allowSend: true }));
+    const saved = await ctx.mail.saveForwardDraft({
+      mailbox: 'INBOX',
+      uid: 1,
+      to: ['bea@example.com'],
+      text: 'FYI see below',
+      includeAttachments: false,
+    });
+    const draft = await parseRawMessage(Buffer.from(rawOf(session, 'Drafts', Number(saved.uid))));
+    const html = draft.html ?? '';
+    expect(html).toContain('FYI see below');
+    expect(html.indexOf('FYI see below')).toBeLessThan(html.indexOf('<blockquote>'));
+    expect(draft.text ?? '').toMatch(/^FYI see below\n\n---------- Forwarded message/);
+
+    await ctx.mail.forward({
+      mailbox: 'INBOX',
+      uid: 1,
+      to: ['bea@example.com'],
+      text: 'Direct forward',
+      includeAttachments: false,
+    });
+    const direct = await parseRawMessage(ctx.sent.at(-1)?.raw ?? Buffer.alloc(0));
+    expect(direct.html ?? '').toContain('Direct forward');
   });
 });
 
